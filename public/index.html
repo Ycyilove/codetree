@@ -1786,12 +1786,15 @@
           guideModal: $("#guideModal"),
         };
 
+        // 文件大小格式化：给 AI 看的，保留 1 位小数 + 单位，
+        // 避免 1234567B 这种长数字；1B 以下直接显示字节。
         function fmtSize(n) {
-          if (!n) return "0";
-          if (n < 1024) return n + "B";
-          if (n < 1048576) return (n / 1024).toFixed(1) + "K";
-          if (n < 1073741824) return (n / 1048576).toFixed(1) + "M";
-          return (n / 1073741824).toFixed(2) + "G";
+          const v = Number(n) || 0;
+          if (v <= 0) return "0B";
+          if (v < 1024) return v + "B";
+          if (v < 1048576) return (v / 1024).toFixed(1) + "K";
+          if (v < 1073741824) return (v / 1048576).toFixed(1) + "M";
+          return (v / 1073741824).toFixed(2) + "G";
         }
 
         let toastTimer;
@@ -1955,10 +1958,15 @@
           for (const n of nodes) {
             if (n.type === "file") {
               n._count = 1;
+              n._size = Number(n.size) || 0;
             } else {
               computeCounts(n.children || []);
               n._count = (n.children || []).reduce(
                 (s, c) => s + (c._count || 0),
+                0,
+              );
+              n._size = (n.children || []).reduce(
+                (s, c) => s + (c._size || 0),
                 0,
               );
             }
@@ -2325,7 +2333,12 @@
 
           const size = document.createElement("span");
           size.className = "size";
-          size.textContent = fmtSize(node.size);
+          // size 缺失（undefined / null）时不显示，避免 0B 误导；
+          // 真正的空文件 size=0 会显示 0B，这是对的。
+          size.textContent =
+            node.size === undefined || node.size === null
+              ? ""
+              : fmtSize(node.size);
           row.appendChild(size);
 
           const toggle = () => togglePick(node.path);
@@ -2485,7 +2498,20 @@
               let label = n.name;
               if (n.type === "dir") label += "/";
               if (n.truncated) label += " …";
-              lines.push(prefix + conn + label);
+
+              // 文件：附 [12.3K]；目录：附 [合计 1.2M，N 个文件]
+              let sizeTag = "";
+              if (n.type === "file") {
+                sizeTag = " [" + fmtSize(n._size || n.size) + "]";
+              } else if (n.type === "dir") {
+                const cnt = n._count || 0;
+                const sz = n._size || 0;
+                if (cnt > 0) {
+                  sizeTag = " [合计 " + fmtSize(sz) + "，" + cnt + " 个文件]";
+                }
+              }
+
+              lines.push(prefix + conn + label + sizeTag);
               if (n.type === "dir" && n.children.length) {
                 walk(n.children, prefix + (last ? "    " : "│   "));
               }
@@ -2514,7 +2540,14 @@
         function formatJSON(nodes, rootLabel) {
           const build = (n) => {
             const o = { name: n.name, type: n.type };
-            if (n.type === "file") o.size = n.size || 0;
+            if (n.type === "file") {
+              o.size = n.size || 0;
+              o.sizeHuman = fmtSize(n.size || 0);
+            } else {
+              o.fileCount = n._count || 0;
+              o.dirSize = n._size || 0;
+              o.dirSizeHuman = fmtSize(n._size || 0);
+            }
             if (n.children && n.children.length)
               o.children = n.children.map(build);
             return o;
@@ -2554,7 +2587,15 @@
               // 路径展示统一走 relPathOf：server 模式从绝对路径剥掉 root
               const node = findNodeByPath(state.tree, p);
               const clean = node ? relPathOf(node) : normPath(p);
-              return "====== " + clean + " ======\n" + content;
+
+              // 文件大小：优先用 node.size（原始字节），
+              // 其次用 content 长度兜底（可能被截断或读失败）。
+              const rawSize = node && node.size ? node.size : content.length;
+              const sizeTag = fmtSize(rawSize);
+
+              return (
+                "====== " + clean + " [" + sizeTag + "] ======\n" + content
+              );
             })
             .join("\n\n");
         }
@@ -2632,11 +2673,25 @@
           const stamp = $("#stamp");
           if (stamp) {
             if (state.picked.size) {
+              // 已选文件的总字节 + 总字符（字符数更贴近 LLM 上下文占用）
+              let pickedBytes = 0;
+              let pickedChars = 0;
+              for (const p of state.picked) {
+                const node = findNodeByPath(state.tree, p);
+                pickedBytes += node && node.size ? node.size : 0;
+                const c = state.contentCache.get(p);
+                if (typeof c === "string") pickedChars += c.length;
+              }
+
               stamp.classList.add("is-on");
               stamp.textContent =
                 "已读取 " +
                 state.picked.size +
                 " 个文件 · " +
+                fmtSize(pickedBytes) +
+                " · 约 " +
+                pickedChars.toLocaleString() +
+                " 字符 · " +
                 (state.mode === "server"
                   ? "服务器模式，复制时会重新拉取"
                   : "本地模式，刷新需重新选文件夹") +

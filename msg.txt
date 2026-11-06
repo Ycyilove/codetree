@@ -1,0 +1,16 @@
+feat(codetree): 目录树与文件内容输出附带文件大小，供 AI 规划上下文
+
+问题：AI 拿到目录树和文件内容时，无法判断文件/目录大小，
+无法规划"哪些文件该贴、贴了会不会爆上下文"。
+
+改动（index.html，7 处）：
+- fmtSize: !n 改为 v<=0，避免 NaN 显示 0B
+- computeCounts: 新增 _size 累加，目录附带总大小
+- formatText: 文件附 [12.3K]，目录附 [合计 1.2M，N 个文件]
+- buildContent: 每个 ====== path [12.3K] ====== 附大小
+- formatJSON: 新增 sizeHuman / dirSize / dirSizeHuman / fileCount
+- renderOutput stamp: 新增总大小与总字符数（贴近 LLM 上下文占用）
+- buildFileRow: size 缺失时不显示，避免 0B 误导
+
+server.js 无需改动（已返回 size）。
+纯展示层改动，不影响读取/复制/导入逻辑。
