@@ -3091,32 +3091,36 @@
         function buildImportIndex() {
           const all = [];
           collectFiles(state.tree, all, false);
-          const map = new Map();
 
-          const put = (key, node) => {
-            const k = normPath(key);
-            if (!k) return;
-            if (!map.has(k)) map.set(k, node);
-          };
+          // exact：只放"完整相对路径"，用于精确命中
+          const exact = new Map();
+          // fuzzy：模糊兜底（文件名 / 去根名 / 去两层），永不覆盖 exact
+          const fuzzy = new Map();
 
           for (const { node } of all) {
-            // 统一取「相对根目录」的干净路径：
-            //  local  模式 → "ai_bid_system/.env"
-            //  server 模式 → "ai_bid_system/.env"（从绝对路径剥掉 root）
-            const full = relPathOf(node);
-            put(full, node);
+            const full = normPath(relPathOf(node));
+            if (!full) continue;
 
+            // 1) 完整相对路径 → exact（重复时保留第一个，不覆盖）
+            if (!exact.has(full)) exact.set(full, node);
+
+            // 2) 模糊 key：文件名 / 去根名 / 去两层
+            //    注意：这些 key 可能跨目录冲突，只作为最后兜底
             const parts = full.split("/").filter(Boolean);
-            // 去根名："ai_bid_system/.env" → ".env"
-            if (parts.length > 1) put(parts.slice(1).join("/"), node);
-            // 去根名再去一层："a/b/c.js" → "c.js"
-            if (parts.length > 2) put(parts.slice(2).join("/"), node);
 
-            // 只留文件名兜底
-            put(node.name, node);
+            const addFuzzy = (key, n) => {
+              const k = normPath(key);
+              if (!k) return;
+              if (exact.has(k)) return;   // 精确路径优先，模糊不占用
+              if (!fuzzy.has(k)) fuzzy.set(k, n);
+            };
+
+            if (parts.length > 1) addFuzzy(parts.slice(1).join("/"), node);
+            if (parts.length > 2) addFuzzy(parts.slice(2).join("/"), node);
+            addFuzzy(node.name, node);
           }
 
-          return map;
+          return { exact, fuzzy };
         }
 
         async function doImport() {
@@ -3128,7 +3132,7 @@
             return { matched: [], unmatched: [] };
           }
 
-          const map = buildImportIndex();
+          const { exact, fuzzy } = buildImportIndex();
 
           const matched = [];
           const unmatched = [];
@@ -3138,7 +3142,9 @@
             const key = normPath(p);
             if (!key || seen.has(key)) continue;
             seen.add(key);
-            const node = map.get(key);
+
+            // 精确优先，模糊兜底
+            const node = exact.get(key) || fuzzy.get(key);
             if (node) matched.push(node);
             else unmatched.push(p);
           }
