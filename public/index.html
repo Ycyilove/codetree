@@ -1744,6 +1744,7 @@
           cursorList: [],
           skinOpacity: 0.35,
           focusZone: "tree", // 'tree' | 'output' | 'tabs'
+          lastClickedFilePath: null, // <<新增，记录上一次点击的【文件】路径，shift区间多选用
         };
 
         const $ = (s, r = document) => r.querySelector(s);
@@ -2019,6 +2020,7 @@
               localStorage.setItem("codetree.lastPath", data.root);
             } catch (_) {}
 
+            restoreProjectState();
             renderAll();
             toast("已载入 " + state.rootName);
           } catch (e) {
@@ -2056,6 +2058,8 @@
           computeCounts(state.tree);
 
           el.pathInput.value = built.name + "/";
+
+          restoreProjectState();
           renderAll();
           toast(
             "已载入 " +
@@ -2066,16 +2070,50 @@
           );
         }
 
+        // -------- 持久化：collapsed / excluded 目录状态 --------
+        function getProjectStorageKey() {
+          // 用当前项目根作为隔离key，不同项目状态互不干扰
+          const rootKey = btoa((state.root || "").slice(0,120));
+          return `codetree.proj.${rootKey}`;
+        }
+
+        function saveProjectState() {
+          try {
+            const storeKey = getProjectStorageKey();
+            const payload = {
+              collapsed: Array.from(state.collapsed),
+              excluded: Array.from(state.excluded),
+            };
+            localStorage.setItem(storeKey, JSON.stringify(payload));
+          } catch(e) {
+            // 存储满等异常静默忽略
+          }
+        }
+
+        function restoreProjectState() {
+          try {
+            const storeKey = getProjectStorageKey();
+            const raw = localStorage.getItem(storeKey);
+            if(!raw) return;
+            const data = JSON.parse(raw);
+            if(Array.isArray(data.collapsed)) {
+              state.collapsed = new Set(data.collapsed);
+            }
+            if(Array.isArray(data.excluded)) {
+              state.excluded = new Set(data.excluded);
+            }
+          } catch(e) {}
+        }
+
         function resetState() {
           state.picked.clear();
-          state.excluded.clear();
-          state.collapsed.clear();
           state.contentCache.clear();
           state.localFiles.clear();
           state.tree = [];
           state.search = "";
           state.cursorPath = null;
           state.cursorList = [];
+          state.lastClickedFilePath = null;
           el.search.value = "";
           el.out.scrollTop = 0;
         }
@@ -2104,6 +2142,7 @@
           const q = state.search.trim().toLowerCase();
 
           if (q) {
+            state.lastClickedFilePath = null; // <<搜索清空shift多选起点
             const all = [];
             collectFiles(state.tree, all, false);
             const matched = all
@@ -2256,6 +2295,8 @@
           const toggleCollapse = () => {
             if (collapsed) state.collapsed.delete(node.path);
             else state.collapsed.add(node.path);
+
+            saveProjectState();
             renderTree();
             updateCursorClass();
           };
@@ -2264,6 +2305,8 @@
             if (parentOff) return;
             if (selfOff) state.excluded.delete(node.path);
             else state.excluded.add(node.path);
+
+            saveProjectState();
             renderTree();
             updateCursorClass();
             renderOutput();
@@ -2341,16 +2384,42 @@
               : fmtSize(node.size);
           row.appendChild(size);
 
-          const toggle = () => togglePick(node.path);
+          const toggle = (evt) => {
+            // node 是文件，shift 多选逻辑
+            if(evt.shiftKey && state.lastClickedFilePath) {
+              // 找到cursorList中两个索引位置
+              const idxA = state.cursorList.indexOf(state.lastClickedFilePath);
+              const idxB = state.cursorList.indexOf(node.path);
+              if(idxA !== -1 && idxB !== -1) {
+                const start = Math.min(idxA, idxB);
+                const end = Math.max(idxA, idxB);
+                // 遍历区间，**只处理文件，跳过目录**
+                for(let i=start; i<=end; i++) {
+                  const p = state.cursorList[i];
+                  // cursorList包含目录，需要判断是否是文件路径，只对文件执行togglePick
+                  const targetNode = findNodeByPath(state.tree, p);
+                  if(targetNode && targetNode.type === "file") {
+                    togglePick(p);
+                  }
+                }
+                return;
+              }
+            }
+            // 普通点击：切换本文件勾选，记录本次点击文件路径
+            togglePick(node.path);
+            state.lastClickedFilePath = node.path;
+          };
 
           row.addEventListener("mousedown", () => {
             state.cursorPath = node.path;
           });
-          row.addEventListener("click", toggle);
+          row.addEventListener("click", (e) => {
+            toggle(e); // <<把事件对象传入，获取shiftKey
+          });
           row.addEventListener("keydown", (e) => {
             if (e.key === "Enter" || e.key === " ") {
               e.preventDefault();
-              toggle();
+              toggle(e);
             }
           });
 
@@ -3057,6 +3126,10 @@
           const r = el.importResult;
           r.classList.remove("is-open", "ok", "warn", "err");
           r.textContent = "";
+
+          const cancelBtn = $("#importCancel");
+          if (cancelBtn) cancelBtn.textContent = "取消";
+
           el.importModal.classList.add("is-open");
           setTimeout(() => {
             el.importInput.focus();
@@ -3163,6 +3236,10 @@
                   : ""),
               "err",
             );
+
+            const cancelBtn = $("#importCancel");
+            if (cancelBtn) cancelBtn.textContent = "关闭";
+
             return { matched: [], unmatched };
           }
 
@@ -3173,6 +3250,7 @@
 
           let msg = "已导入 " + matched.length + " 个文件";
           let kind = "ok";
+
           if (unmatched.length) {
             kind = "warn";
             msg +=
@@ -3183,10 +3261,18 @@
                 .slice(0, 20)
                 .map((p) => "  · " + p)
                 .join("\n");
-            if (unmatched.length > 20)
+
+            if (unmatched.length > 20) {
               msg += "\n  … 还有 " + (unmatched.length - 20) + " 条";
+            }
           }
+
           importResultShow(msg, kind);
+
+          const cancelBtn = $("#importCancel");
+          if (cancelBtn) {
+            cancelBtn.textContent = unmatched.length ? "关闭" : "取消";
+          }
 
           return { matched, unmatched };
         }
@@ -3203,8 +3289,12 @@
           const btn = e.currentTarget;
           btn.disabled = true;
           try {
-            const { matched } = await doImport();
-            if (matched.length) setTimeout(closeImportModal, 500);
+            const { matched, unmatched } = await doImport();
+
+            // 有未匹配路径时保留弹窗，让用户手动关闭或修正后重新导入
+            if (matched.length && unmatched.length === 0) {
+              setTimeout(closeImportModal, 500);
+            }
           } finally {
             btn.disabled = false;
           }
