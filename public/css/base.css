@@ -1,0 +1,251 @@
+/* 变量 / 重置 / 滚动条 / 皮肤层 */
+:root {
+  --paper: #e9ebea;
+  --surface: #fcfdfc;
+  --sunken: #f2f4f3;
+  --ink: #12161a;
+  --ink-2: #545c61;
+  --ink-3: #878e93;
+  --line: #cdd2d0;
+  --line-soft: #e2e6e4;
+  --accent: #2050a8;
+  --accent-fg: #ffffff;
+  --mark: #fbf3c4;
+  --mark-hover: #f7eeae;
+  --ok: #2c6b47;
+  --warn: #8a6410;
+  --err: #a8352a;
+  --sans: "Archivo", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --row-h: 24px;
+  --skin-panel-alpha: 0.62;      /* 面板底色 alpha，越低背景越明显 */
+  --skin-panel-blur: 16px;       /* 模糊强度，越高文字越清晰 */
+  --skin-line-strong: rgba(18, 22, 26, 0.28); /* 皮肤态边框加深 */
+  --skin-glass-alpha: 0.58;      /* 面板底色 alpha：0.55~0.62，文字底色足够实 */
+  --skin-glass-blur: 8px;        /* 模糊降到 8px，只柔化壁纸，不糊文字 */
+  --skin-hairline: rgba(18, 22, 26, 0.30); /* 浅色主题分隔线 */
+}
+
+[data-theme="dark"] {
+  --paper: #0f1215;
+  --surface: #171b20;
+  --sunken: #1f242a;
+  --ink: #e6eaed;
+  --ink-2: #98a1a8;
+  --ink-3: #666e75;
+  --line: #292f36;
+  --line-soft: #21262c;
+  --accent: #3a6bd0;
+  --accent-fg: #ffffff;
+  --mark: #39331a;
+  --mark-hover: #453d20;
+  --ok: #56c48e;
+  --warn: #dcaa42;
+  --err: #e56a5b;
+  --skin-line-strong: rgba(230, 234, 237, 0.22);
+  --skin-hairline: rgba(230, 234, 237, 0.20);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+/* ── 基础底色 ── */
+html {
+  background: var(--paper);
+}
+html[data-skin="on"],
+html[data-skin="on"] body {
+  background: transparent !important;
+}
+
+body {
+  font-family: var(--sans);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  background: var(--paper);
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  transition: background 0.18s ease, color 0.18s ease;
+  position: relative;
+}
+
+/* ── 皮肤层：全屏铺满，固定 ── */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: var(--skin-image, none);
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  opacity: var(--skin-opacity, 0);
+  transition: opacity 0.2s ease;
+  /* 壁纸本身更透亮，不靠降低面板 alpha */
+  filter: saturate(1.15) brightness(1.03);
+}
+html:not([data-skin="on"]) body::before {
+  background-image: none !important;
+  opacity: 0 !important;
+}
+html[data-skin="on"][data-theme="dark"] body::before {
+  filter: saturate(1.15) brightness(0.85);
+}
+
+html[data-skin="on"],
+html[data-skin="on"] body {
+  background: transparent !important;
+}
+
+/* ── 容器透明：壁纸从缝隙透出 ── */
+html[data-skin="on"] .app,
+html[data-skin="on"] .main,
+html[data-skin="on"] .topbar,
+html[data-skin="on"] .sidebar,
+html[data-skin="on"] .output {
+  background: transparent !important;
+}
+
+/* 统一玻璃：顶部 + 主体同一 alpha + 同一轻模糊 */
+html[data-skin="on"] .topbar,
+html[data-skin="on"] .tabs,
+html[data-skin="on"] .toolbar,
+html[data-skin="on"] .stamp,
+html[data-skin="on"] .filelist,
+html[data-skin="on"] .sidebar-head,
+html[data-skin="on"] .sidebar-foot,
+html[data-skin="on"] .tree,
+html[data-skin="on"] .out,
+html[data-skin="on"] .out.is-placeholder {
+  background-color: rgba(252, 253, 252, var(--skin-glass-alpha)) !important;
+  backdrop-filter: blur(2px) saturate(1.04);
+  -webkit-backdrop-filter: blur(2px) saturate(1.04);
+}
+html[data-skin="on"][data-theme="dark"] .topbar,
+html[data-skin="on"][data-theme="dark"] .tabs,
+html[data-skin="on"][data-theme="dark"] .toolbar,
+html[data-skin="on"][data-theme="dark"] .stamp,
+html[data-skin="on"][data-theme="dark"] .filelist,
+html[data-skin="on"][data-theme="dark"] .sidebar-head,
+html[data-skin="on"][data-theme="dark"] .sidebar-foot,
+html[data-skin="on"][data-theme="dark"] .tree,
+html[data-skin="on"][data-theme="dark"] .out,
+html[data-skin="on"][data-theme="dark"] .out.is-placeholder {
+  background-color: rgba(23, 27, 32, var(--skin-glass-alpha)) !important;
+  backdrop-filter: blur(2px) saturate(1.04);
+  -webkit-backdrop-filter: blur(2px) saturate(1.04);
+}
+
+/* ── 结构线：深/浅半透明实线，边界清晰 ── */
+html[data-skin="on"] .topbar,
+html[data-skin="on"] .tabs,
+html[data-skin="on"] .toolbar,
+html[data-skin="on"] .sidebar-head,
+html[data-skin="on"] .sidebar-foot {
+  border-color: var(--skin-hairline) !important;
+}
+html[data-skin="on"] .sidebar {
+  border-right: 1px solid var(--skin-hairline) !important;
+}
+html[data-skin="on"] .splitter { background: transparent !important; }
+html[data-skin="on"] .splitter::after {
+  background: var(--skin-hairline) !important;
+  width: 1px !important;
+}
+
+/* ── 树行 hover / 选中：实色高亮 ── */
+html[data-skin="on"] .row:hover { background: rgba(242, 244, 243, 0.82); }
+html[data-skin="on"][data-theme="dark"] .row:hover { background: rgba(31, 36, 42, 0.82); }
+html[data-skin="on"] .row.is-picked { background: rgba(251, 243, 196, 0.85); }
+html[data-skin="on"][data-theme="dark"] .row.is-picked { background: rgba(251, 243, 196, 0.30); }
+html[data-skin="on"] .modal { background: var(--surface); }
+
+/* ── 文字对比：皮肤态下轻灰变明确 ── */
+html[data-skin="on"] {
+  --ink-2: #2e353a;   /* 浅色主题：轻灰调深 */
+  --ink-3: #4a535a;
+}
+html[data-skin="on"][data-theme="dark"] {
+  --ink-2: #c2cad1;   /* 深色主题：轻灰调亮 */
+  --ink-3: #9aa4ac;
+}
+
+/* 轻微 text-shadow 再兜底一次，避免与壁纸色叠在一起 */
+html[data-skin="on"] .name,
+html[data-skin="on"] .out,
+html[data-skin="on"] .field-lbl,
+html[data-skin="on"] .tab {
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.5);
+}
+html[data-skin="on"][data-theme="dark"] .name,
+html[data-skin="on"][data-theme="dark"] .out,
+html[data-skin="on"][data-theme="dark"] .field-lbl,
+html[data-skin="on"][data-theme="dark"] .tab {
+  text-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* 字体微强化：正文与树名略深一档，数字/等宽更实 */
+html[data-skin="on"] {
+  --ink-2: #2a3136;
+  --ink-3: #465057;
+}
+html[data-skin="on"][data-theme="dark"] {
+  --ink-2: #c6ced5;
+  --ink-3: #9ea8b0;
+}
+
+/* 输出区与树名：字重不变但用更实的墨色 + 极淡阴影 */
+html[data-skin="on"] .out,
+html[data-skin="on"] .row .name,
+html[data-skin="on"] .field-lbl,
+html[data-skin="on"] .tab.is-on {
+  color: var(--ink);
+  text-shadow: 0 0.5px 0 rgba(255, 255, 255, 0.45);
+}
+html[data-skin="on"][data-theme="dark"] .out,
+html[data-skin="on"][data-theme="dark"] .row .name,
+html[data-skin="on"][data-theme="dark"] .field-lbl,
+html[data-skin="on"][data-theme="dark"] .tab.is-on {
+  color: var(--ink);
+  text-shadow: 0 0.5px 0 rgba(0, 0, 0, 0.5);
+}
+
+/* 边线微强化：结构线用 0.36/0.24，比 0.30/0.20 更明确但不刺眼 */
+html[data-skin="on"] {
+  --skin-hairline: rgba(18, 22, 26, 0.36);
+}
+html[data-skin="on"][data-theme="dark"] {
+  --skin-hairline: rgba(230, 234, 237, 0.24);
+}
+
+/* 面板与面板之间的接缝：加一条内阴影，边界"立"起来 */
+html[data-skin="on"] .topbar { box-shadow: 0 1px 0 var(--skin-hairline); }
+html[data-skin="on"] .sidebar { box-shadow: 1px 0 0 var(--skin-hairline); }
+html[data-skin="on"] .tabs,
+html[data-skin="on"] .toolbar,
+html[data-skin="on"] .sidebar-head,
+html[data-skin="on"] .sidebar-foot {
+  box-shadow: 0 1px 0 var(--skin-hairline);
+}
+
+/* 树行文字与尺寸数字：数字稍深，避免"轻灰" */
+html[data-skin="on"] .row .size {
+  color: var(--ink-2);
+  opacity: 0.9;
+}
+
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+::selection { background: var(--accent); color: var(--accent-fg); }
+
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--line); border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: var(--ink-3); background-clip: content-box; }
+* { scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; }
+}
